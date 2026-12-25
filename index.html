@@ -1,0 +1,1245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>麻将连连看 · 叠层版</title>
+<style>
+/* ========== 主题变量：中式墨绿牌桌 ========== */
+:root{
+  --bg-deep:#08261d;
+  --bg-main:#0f4032;
+  --bg-light:#175542;
+  --gold:#d9b15f;
+  --gold-bright:#ffd97a;
+  --ivory:#f8f2e3;
+  --ivory-edge:#c3b492;
+  --ink:#1e2a3a;
+  --red:#c0392b;
+  --green:#1f7a4d;
+  --text:#f4ecd9;
+  --muted:#b7cbbd;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;min-height:100%}
+body{
+  font-family:"Microsoft YaHei","PingFang SC","Hiragino Sans GB","Noto Sans CJK SC",sans-serif;
+  color:var(--text);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(58,130,98,.35), transparent 60%),
+    linear-gradient(160deg,var(--bg-light) 0%,var(--bg-main) 45%,var(--bg-deep) 100%);
+  background-attachment:fixed;
+  display:flex;flex-direction:column;align-items:center;
+  overflow-x:hidden;
+  -webkit-tap-highlight-color:transparent;
+}
+#app{width:100%;max-width:1020px;padding:10px 10px 18px;display:flex;flex-direction:column;align-items:center;gap:10px}
+
+/* ========== 顶部标题 ========== */
+.titlebar{display:flex;align-items:center;justify-content:center;gap:10px;user-select:none}
+.titlebar .emblem{width:30px;height:38px;flex:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+.titlebar h1{margin:0;font-size:clamp(20px,4vw,28px);letter-spacing:.22em;color:var(--gold-bright);
+  text-shadow:0 2px 0 #5c3d12,0 4px 10px rgba(0,0,0,.45);font-weight:800}
+.titlebar .sub{font-size:11px;color:var(--muted);letter-spacing:.1em;align-self:flex-end;padding-bottom:4px}
+
+/* ========== 信息栏与工具栏 ========== */
+#topPanel{width:100%;display:flex;flex-direction:column;gap:8px}
+.hud{
+  display:flex;flex-wrap:wrap;justify-content:center;gap:6px;
+  background:rgba(4,28,21,.55);border:1px solid rgba(217,177,95,.35);
+  border-radius:10px;padding:7px 10px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+}
+.hud-item{min-width:70px;display:flex;flex-direction:column;align-items:center;padding:2px 8px;
+  border-right:1px solid rgba(217,177,95,.2)}
+.hud-item:last-child{border-right:none}
+.hud-label{font-size:11px;color:var(--muted);letter-spacing:.06em}
+.hud-val{font-size:17px;font-weight:700;color:var(--ivory);font-variant-numeric:tabular-nums;line-height:1.35}
+.hud-val.gold{color:var(--gold-bright)}
+.hud-val.warn{color:#ff8a75;animation:urgent .8s ease-in-out infinite alternate}
+@keyframes urgent{from{opacity:1}to{opacity:.55}}
+
+.toolbar{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
+.control-group{display:flex;align-items:center;gap:5px;
+  background:rgba(4,28,21,.45);border:1px solid rgba(217,177,95,.22);
+  border-radius:8px;padding:4px 6px}
+select,button{font-family:inherit;font-size:13px;outline:none}
+select{
+  background:#123c2f;color:var(--ivory);border:1px solid rgba(217,177,95,.5);
+  border-radius:6px;padding:5px 6px;cursor:pointer;
+}
+label.toggle{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none;padding:0 3px}
+label.toggle input{accent-color:var(--gold);width:14px;height:14px;cursor:pointer}
+button.btn{
+  background:linear-gradient(180deg,#f8f1df,#e4d5b4);
+  color:#24382c;border:1px solid #b9a67f;border-bottom:3px solid #9c8a66;
+  border-radius:7px;padding:6px 11px;font-weight:700;cursor:pointer;
+  transition:transform .08s,filter .12s,box-shadow .12s;white-space:nowrap;
+}
+button.btn:hover:not(:disabled){filter:brightness(1.06)}
+button.btn:active:not(:disabled){transform:translateY(2px);border-bottom-width:1px}
+button.btn:disabled{opacity:.42;cursor:not-allowed;filter:grayscale(.3)}
+button.btn.primary{background:linear-gradient(180deg,#e3b85a,#c28d32);border-color:#9e6f21;border-bottom-color:#825819;color:#2b1a04}
+button.btn.ghost{background:rgba(12,52,40,.8);color:var(--gold-bright);border-color:rgba(217,177,95,.45);border-bottom-color:rgba(150,112,42,.7)}
+
+/* ========== 棋盘容器 ========== */
+#stage{position:relative;display:flex;justify-content:center;width:100%}
+/* 隔离棋盘层叠上下文：牌/连线的 z-index 只在棋盘内生效，不会盖过主页与弹窗 */
+#boardWrap{position:relative;isolation:isolate;flex:none;border-radius:14px;
+  background:radial-gradient(ellipse at center,rgba(22,92,68,.55),rgba(5,29,22,.72));
+  border:2px solid rgba(217,177,95,.35);
+  box-shadow:inset 0 0 30px rgba(0,0,0,.35),0 10px 26px rgba(0,0,0,.35);
+  overflow:hidden;user-select:none;
+}
+#tilesLayer{position:absolute;inset:0}
+#lineLayer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:800;overflow:visible}
+
+/* ========== 麻将牌（叠层立体） ========== */
+.tile{
+  position:absolute;width:var(--tile-w);height:var(--tile-h);
+  padding:0;border:none;border-radius:calc(var(--tile-w) * .13);
+  background:linear-gradient(155deg,#fffdf6 0%,#f6eedb 55%,#e8dcc0 100%);
+  box-shadow:0 3px 0 var(--ivory-edge),0 5px 10px rgba(0,0,0,.45),
+             inset 0 1px 0 rgba(255,255,255,.95);
+  cursor:pointer;touch-action:manipulation;overflow:hidden;
+  transition:transform .12s ease,box-shadow .12s ease,filter .18s ease;
+  display:block;
+}
+.tile::after{content:"";position:absolute;inset:2px;border-radius:calc(var(--tile-w) * .1);
+  border:1px solid rgba(176,158,120,.45);pointer-events:none;z-index:3}
+/* 被上层压住：灰显、不可点，仅露出边缘（与叠层麻将一致） */
+.tile.covered{filter:brightness(.56) saturate(.55);cursor:not-allowed;box-shadow:0 2px 0 #b0a68f,0 3px 6px rgba(0,0,0,.4)}
+.tile.covered::before{content:"";position:absolute;inset:0;background:rgba(62,74,68,.32);z-index:2;pointer-events:none}
+.tile:not(.covered):hover{transform:translateY(-2px)}
+.tile:not(.covered):active{transform:translateY(2px);box-shadow:0 1px 0 var(--ivory-edge),0 2px 4px rgba(0,0,0,.35)}
+.tile.selected{
+  transform:translateY(-4px);z-index:999 !important;
+  box-shadow:0 0 0 3px var(--gold-bright),0 6px 0 var(--ivory-edge),0 10px 16px rgba(0,0,0,.5);
+}
+.tile.hint{z-index:998 !important;animation:hintPulse .65s ease-in-out infinite alternate}
+@keyframes hintPulse{
+  from{box-shadow:0 0 0 2px #ffe07a,0 3px 0 var(--ivory-edge),0 0 8px rgba(255,216,106,.5)}
+  to{box-shadow:0 0 0 4px #ff9e57,0 3px 0 var(--ivory-edge),0 0 18px rgba(255,158,87,.95)}
+}
+.tile.shake{animation:tileShake .3s ease;z-index:990 !important}
+@keyframes tileShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.tile.matched{animation:tilePop .34s ease-in forwards;pointer-events:none;z-index:997 !important}
+@keyframes tilePop{
+  0%{transform:scale(1);opacity:1}
+  45%{transform:scale(1.18);opacity:1;filter:brightness(1.25)}
+  100%{transform:scale(.35) rotate(8deg);opacity:0}
+}
+.tile svg{width:100%;height:100%;display:block;pointer-events:none}
+
+/* ========== 遮罩与弹窗 ========== */
+.overlay{
+  position:fixed;inset:0;background:rgba(3,18,13,.72);backdrop-filter:blur(3px);
+  display:none;align-items:center;justify-content:center;z-index:30;padding:16px;
+}
+.overlay.show{display:flex}
+.modal{
+  width:min(360px,100%);background:linear-gradient(165deg,#f8f2e3,#e8dac0);
+  color:#223329;border:2px solid var(--gold);border-radius:14px;
+  padding:22px 20px 18px;text-align:center;
+  box-shadow:0 18px 50px rgba(0,0,0,.55);
+}
+.modal h2{margin:0 0 6px;font-size:24px;letter-spacing:.12em;color:#8f2d20}
+.modal h2.pauseTitle{color:#1c5c43}
+.modal p{margin:0 0 14px;font-size:13px;color:#5c6b5e}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 16px}
+.stat{background:rgba(15,64,50,.08);border:1px solid rgba(15,64,50,.18);border-radius:8px;padding:8px 6px}
+.stat .k{font-size:11px;color:#6a786b}
+.stat .v{font-size:18px;font-weight:800;color:#1e4f3b;font-variant-numeric:tabular-nums}
+.modal-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#pauseOverlay{position:absolute;inset:0;border-radius:12px;z-index:850;display:none}
+#pauseOverlay.show{display:flex}
+#pauseOverlay .modal{background:linear-gradient(165deg,rgba(248,242,227,.97),rgba(232,218,192,.97))}
+#confirmOverlay{z-index:120}
+
+/* ========== 主页：选关 / 难度 / 限时 ========== */
+#homeOverlay{
+  position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;
+  padding:14px;overflow-y:auto;
+  background:radial-gradient(ellipse at 50% 0%,rgba(58,130,98,.45),transparent 65%),
+             linear-gradient(160deg,#175542 0%,#0f4032 45%,#08261d 100%);
+}
+#homeOverlay.show{display:flex}
+.home-panel{
+  width:min(660px,100%);margin:auto;background:rgba(4,28,21,.72);
+  border:1px solid rgba(217,177,95,.45);border-radius:16px;
+  padding:20px 22px 18px;box-shadow:0 18px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);
+}
+.home-head{text-align:center;margin-bottom:16px}
+.home-head .emblem{width:34px;height:45px;vertical-align:middle;margin-right:8px;
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+.home-head h2{display:inline-block;margin:0;vertical-align:middle;font-size:clamp(22px,4vw,30px);
+  letter-spacing:.2em;color:var(--gold-bright);text-shadow:0 2px 0 #5c3d12,0 4px 10px rgba(0,0,0,.45)}
+.home-head .tagline{margin-top:6px;font-size:12px;letter-spacing:.1em;color:var(--muted)}
+.home-sec{margin-bottom:14px}
+.home-sec-title{font-size:12px;color:var(--gold);letter-spacing:.14em;margin-bottom:8px;
+  display:flex;align-items:center;gap:8px}
+.home-sec-title::after{content:"";flex:1;height:1px;background:rgba(217,177,95,.25)}
+.level-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+.level-card,.diff-card{
+  background:rgba(12,52,40,.78);color:var(--ivory);
+  border:1px solid rgba(217,177,95,.28);border-bottom:3px solid rgba(120,92,40,.6);
+  border-radius:9px;padding:9px 4px;cursor:pointer;text-align:center;
+  font-family:inherit;transition:transform .08s,background .15s,border-color .15s;
+}
+.level-card:hover,.diff-card:hover{background:rgba(22,78,60,.9)}
+.level-card:active,.diff-card:active{transform:translateY(2px)}
+.level-card.active,.diff-card.active{
+  background:linear-gradient(180deg,#e3b85a,#c28d32);color:#2b1a04;
+  border-color:#9e6f21;border-bottom-color:#825819;
+  box-shadow:0 0 0 2px rgba(255,217,122,.35);
+}
+.lv-name,.df-name{font-size:13px;font-weight:800;white-space:nowrap}
+.lv-meta,.df-meta{font-size:10px;margin-top:3px;opacity:.8;white-space:nowrap}
+.level-card.active .lv-meta,.diff-card.active .df-meta{opacity:.95}
+.diff-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.home-timed{display:flex;align-items:center;justify-content:center;gap:6px;
+  font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
+.home-timed input{accent-color:var(--gold);width:15px;height:15px;cursor:pointer}
+.home-start{width:100%;padding:11px;font-size:16px;letter-spacing:.18em;margin-top:2px}
+.home-rules{margin-top:11px;font-size:11px;color:var(--muted);text-align:center;line-height:1.6;opacity:.85}
+
+/* ========== 提示条 ========== */
+#toast{
+  position:fixed;left:50%;top:14px;transform:translate(-50%,-18px);
+  background:rgba(8,34,26,.94);color:var(--gold-bright);
+  border:1px solid rgba(217,177,95,.6);border-radius:999px;
+  padding:8px 18px;font-size:13px;font-weight:600;white-space:nowrap;
+  box-shadow:0 8px 20px rgba(0,0,0,.4);
+  opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50;
+}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.rules{font-size:11px;color:var(--muted);text-align:center;line-height:1.6;opacity:.85;max-width:680px}
+
+@media (max-width:600px){
+  #app{padding:6px 6px 12px;gap:7px}
+  .hud{gap:1px;padding:6px 3px}
+  .hud-item{min-width:0;flex:1 1 auto;padding:2px 1px}
+  .hud-label{font-size:10px;letter-spacing:0}
+  .hud-val{font-size:14px}
+  .toolbar{gap:4px}
+  button.btn{padding:5px 8px;font-size:12px}
+  .titlebar .sub{display:none}
+  .rules{font-size:10px}
+  .home-panel{padding:14px 12px}
+  .level-grid{grid-template-columns:repeat(2,1fr);gap:6px}
+  .diff-grid{gap:6px}
+  .diff-card,.level-card{padding:8px 3px}
+  .lv-meta,.df-meta{font-size:9px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="titlebar">
+    <svg class="emblem" viewBox="0 0 60 80" aria-hidden="true">
+      <rect x="2" y="2" width="56" height="76" rx="8" fill="#f8f2e3" stroke="#c3b492" stroke-width="2"/>
+      <rect x="7" y="7" width="46" height="66" rx="4" fill="none" stroke="#dccdae" stroke-width="1"/>
+      <text x="30" y="50" text-anchor="middle" font-size="34" font-weight="900" fill="#c0392b"
+            font-family="KaiTi,STKaiti,SimSun,serif">中</text>
+    </svg>
+    <h1>麻将连连看</h1>
+    <span class="sub">叠层阵法 · 优先消顶层 · 三线之内</span>
+  </div>
+
+  <div id="topPanel">
+    <div class="hud">
+      <div class="hud-item"><span class="hud-label">剩余牌数</span><span class="hud-val" id="hudRemain">0</span></div>
+      <div class="hud-item"><span class="hud-label" id="hudTimeLabel">用时</span><span class="hud-val" id="hudTime">00:00</span></div>
+      <div class="hud-item"><span class="hud-label">得分</span><span class="hud-val gold" id="hudScore">0</span></div>
+      <div class="hud-item"><span class="hud-label">连击</span><span class="hud-val gold" id="hudCombo">0</span></div>
+      <div class="hud-item"><span class="hud-label">关卡</span><span class="hud-val" id="hudLevel">二 · 莲台</span></div>
+      <div class="hud-item"><span class="hud-label">难度</span><span class="hud-val" id="hudDiff">普通</span></div>
+      <div class="hud-item"><span class="hud-label">剩余提示</span><span class="hud-val" id="hudHints">5</span></div>
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="btnRestart" type="button">重新开始</button>
+      <button class="btn" id="btnShuffle" type="button">洗牌</button>
+      <button class="btn" id="btnHint" type="button">提示</button>
+      <button class="btn" id="btnPause" type="button">暂停</button>
+      <button class="btn ghost" id="btnHome" type="button">返回主页</button>
+      <button class="btn ghost" id="btnSound" type="button">音效：开</button>
+    </div>
+  </div>
+
+  <div id="stage">
+    <div id="boardWrap">
+      <div id="tilesLayer"></div>
+      <svg id="lineLayer" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+      <div class="overlay" id="pauseOverlay">
+        <div class="modal">
+          <h2 class="pauseTitle">已暂停</h2>
+          <p>牌桌已静止，随时继续</p>
+          <div class="modal-actions">
+            <button class="btn primary" id="btnResume" type="button">继续游戏</button>
+            <button class="btn ghost" id="btnPauseHome" type="button">返回主页</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="rules">规则：灰色的牌被上层压住，需先消除上方牌；只能连两张相同且未被压住的牌，路径最多 2 次转弯、可越过更低层的牌，但不能穿过同层或更高层的牌。连续快速消除叠加连击，死局自动洗牌。</div>
+</div>
+
+<div class="overlay" id="resultOverlay">
+  <div class="modal">
+    <h2 id="resultTitle">胜利！</h2>
+    <p id="resultDesc">全部麻将牌已清空</p>
+    <div class="stats">
+      <div class="stat"><div class="k">用时</div><div class="v" id="rsTime">00:00</div></div>
+      <div class="stat"><div class="k">得分</div><div class="v" id="rsScore">0</div></div>
+      <div class="stat"><div class="k">最大连击</div><div class="v" id="rsCombo">0</div></div>
+      <div class="stat"><div class="k">剩余提示次数</div><div class="v" id="rsHints">0</div></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn primary" id="btnAgain" type="button">再来一局</button>
+      <button class="btn" id="btnResultHome" type="button">返回主页</button>
+      <button class="btn ghost" id="btnCloseResult" type="button">查看牌桌</button>
+    </div>
+  </div>
+</div>
+
+<!-- 主页：选关 / 难度 / 限时，开局与中途返回都汇聚于此 -->
+<div id="homeOverlay">
+  <div class="home-panel">
+    <div class="home-head">
+      <svg class="emblem" viewBox="0 0 60 80" aria-hidden="true">
+        <rect x="2" y="2" width="56" height="76" rx="8" fill="#f8f2e3" stroke="#c3b492" stroke-width="2"/>
+        <rect x="7" y="7" width="46" height="66" rx="4" fill="none" stroke="#dccdae" stroke-width="1"/>
+        <text x="30" y="50" text-anchor="middle" font-size="34" font-weight="900" fill="#c0392b"
+              font-family="KaiTi,STKaiti,SimSun,serif">中</text>
+      </svg>
+      <h2>麻将连连看</h2>
+      <div class="tagline">叠层阵法 · 选关开局 · 三线之内</div>
+    </div>
+    <div class="home-sec">
+      <div class="home-sec-title">选择关卡</div>
+      <div class="level-grid" id="homeLevels"></div>
+    </div>
+    <div class="home-sec">
+      <div class="home-sec-title">选择难度</div>
+      <div class="diff-grid" id="homeDiffs"></div>
+    </div>
+    <div class="home-sec">
+      <label class="home-timed"><input type="checkbox" id="homeTimed">开启倒计时（困难默认开启）</label>
+    </div>
+    <button class="btn primary home-start" id="btnHomeStart" type="button">开始游戏</button>
+    <div class="home-rules">灰牌被上层压住，需先消掉上方牌；连两张相同且未被压住的牌，路径最多 2 次转弯、可越过更低层。连续快速消除叠加连击，死局自动洗牌。</div>
+  </div>
+</div>
+
+<!-- 中途返回主页确认，避免误触丢失进度 -->
+<div class="overlay" id="confirmOverlay">
+  <div class="modal">
+    <h2 class="pauseTitle">返回主页？</h2>
+    <p>当前这一局进度将不会保留，确定返回主页重新选关吗？</p>
+    <div class="modal-actions">
+      <button class="btn primary" id="btnConfirmStay" type="button">继续游戏</button>
+      <button class="btn ghost" id="btnConfirmHome" type="button">返回主页</button>
+    </div>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* =========================================================
+ * 1. 配置与常量
+ * 坐标单位 = 半张牌：一张牌占据 [gr..gr+2] × [gc..gc+2] 的顶点区间，
+ * 上层按奇偶层交替错开 1 个半格，形成截图中的叠压效果。
+ * ========================================================= */
+const CONFIG = {
+  // 5 个叠层关卡：trim 为四角各削去的三角形边长（格数），层自动居中并半格错位
+  levels: [
+    { id:'L1', name:'一 · 叠翠', timeLimit:240,
+      layers:[ {rows:6, cols:8, trim:0}, {rows:4, cols:6, trim:0} ] },                                  // 48+24 = 72
+    { id:'L2', name:'二 · 莲台', timeLimit:300,
+      layers:[ {rows:6, cols:10, trim:1}, {rows:4, cols:8, trim:0}, {rows:2, cols:4, trim:0} ] },       // 56+32+8 = 96
+    { id:'L3', name:'三 · 金塔', timeLimit:360,
+      layers:[ {rows:8, cols:10, trim:2}, {rows:6, cols:8, trim:0}, {rows:4, cols:4, trim:0} ] },       // 64+48+16 = 128
+    { id:'L4', name:'四 · 龟甲', timeLimit:420,
+      layers:[ {rows:8, cols:12, trim:2}, {rows:6, cols:10, trim:1}, {rows:4, cols:6, trim:0},
+               {rows:2, cols:4, trim:0} ] },                                                              // 80+56+24+8 = 168
+    { id:'L5', name:'五 · 玲珑', timeLimit:480,
+      layers:[ {rows:10, cols:12, trim:2}, {rows:8, cols:10, trim:1}, {rows:6, cols:6, trim:0},
+               {rows:2, cols:4, trim:0} ] }                                                              // 104+76+36+8 = 224
+  ],
+  difficulties: {
+    easy:   { name:'简单', types:12, hints:6, timedByDefault:false, timeFactor:1.25 },
+    normal: { name:'普通', types:20, hints:5, timedByDefault:false, timeFactor:1.0 },
+    hard:   { name:'困难', types:30, hints:4, timedByDefault:true,  timeFactor:0.85 }
+  },
+  defaultLevel: 'L2',
+  comboWindowMs: 4200,
+  baseScore: 100,
+  comboStep: 20,
+  hintCost: 50,
+  shuffleCost: 30,
+  hintDurationMs: 3600,
+  lineDurationMs: 280,
+  popDelayMs: 120,
+  clearDelayMs: 470
+};
+
+const DIRS = [[-1,0],[0,1],[1,0],[0,-1]]; // 上 右 下 左
+const pad2 = n => String(n).padStart(2, '0');
+
+/* =========================================================
+ * 2. SVG 牌面库：34 种标准麻将牌，纯矢量绘制，杜绝乱码
+ * ========================================================= */
+const TileArt = (() => {
+  const NAVY = '#1f3b5c', GREEN = '#1f7a4d', RED = '#c0392b', BLUE = '#2b5d8a';
+  const wrap = inner =>
+    `<svg viewBox="0 0 60 80" xmlns="http://www.w3.org/2000/svg">` +
+    `<rect x="3" y="3" width="54" height="74" rx="5" fill="none" stroke="#e0d3b6" stroke-width="1"/>` +
+    inner + `</svg>`;
+  const dot = (x, y, r, color) =>
+    `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" stroke="#f8f2e3" stroke-width="1.2"/>` +
+    `<circle cx="${x}" cy="${y}" r="${(r*0.55).toFixed(1)}" fill="none" stroke="#f8f2e3" stroke-width="1"/>` +
+    `<circle cx="${x}" cy="${y}" r="${(r*0.22).toFixed(1)}" fill="#f8f2e3"/>`;
+  const stick = (x, y, h, color) => {
+    const w = Math.max(4, h * 0.3), top = y - h / 2;
+    return `<rect x="${(x-w/2).toFixed(1)}" y="${top.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(w/2).toFixed(1)}" fill="${color}"/>` +
+      `<line x1="${(x-w/2).toFixed(1)}" y1="${(y-h*0.16).toFixed(1)}" x2="${(x+w/2).toFixed(1)}" y2="${(y-h*0.16).toFixed(1)}" stroke="#f8f2e3" stroke-width="1.1"/>` +
+      `<line x1="${(x-w/2).toFixed(1)}" y1="${(y+h*0.16).toFixed(1)}" x2="${(x+w/2).toFixed(1)}" y2="${(y+h*0.16).toFixed(1)}" stroke="#f8f2e3" stroke-width="1.1"/>`;
+  };
+  const sticks = (coords, h, colorFn) =>
+    coords.map((p, i) => stick(p[0], p[1], h, colorFn ? colorFn(i, p) : GREEN)).join('');
+  const CJK = `font-family="KaiTi,STKaiti,SimSun,'Noto Serif CJK SC',serif"`;
+  const text = (x, y, size, ch, color, weight = '700') =>
+    `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${size}" font-weight="${weight}" fill="${color}" ${CJK}>${ch}</text>`;
+
+  const types = [], cnNum = ['','一','二','三','四','五','六','七','八','九'];
+  const dotLayouts = {
+    1: [[30,40,14,RED]],
+    2: [[30,22,8,BLUE],[30,58,8,GREEN]],
+    3: [[18,18,7,BLUE],[30,40,7,RED],[42,62,7,GREEN]],
+    4: [[19,24,7,BLUE],[41,24,7,RED],[19,56,7,GREEN],[41,56,7,BLUE]],
+    5: [[18,20,6.5,BLUE],[42,20,6.5,RED],[30,40,7,RED],[18,60,6.5,GREEN],[42,60,6.5,BLUE]],
+    6: [[19,17,6,BLUE],[41,17,6,BLUE],[19,40,6,RED],[41,40,6,RED],[19,63,6,GREEN],[41,63,6,GREEN]],
+    7: [[18,17,5.8,BLUE],[30,17,5.8,BLUE],[42,17,5.8,BLUE],[20,42,5.8,RED],[40,42,5.8,RED],[20,64,5.8,GREEN],[40,64,5.8,GREEN]],
+    8: [[19,14,5.2,BLUE],[41,14,5.2,BLUE],[19,31,5.2,BLUE],[41,31,5.2,BLUE],[19,49,5.2,RED],[41,49,5.2,RED],[19,66,5.2,GREEN],[41,66,5.2,GREEN]],
+    9: [[17,18,5.5,BLUE],[30,18,5.5,BLUE],[43,18,5.5,BLUE],[17,40,5.5,RED],[30,40,5.5,RED],[43,40,5.5,RED],[17,62,5.5,GREEN],[30,62,5.5,GREEN],[43,62,5.5,GREEN]]
+  };
+  for (let n = 1; n <= 9; n++)
+    types.push({ key:'dot'+n, name:cnNum[n]+'筒', svg: wrap(dotLayouts[n].map(d => dot(d[0],d[1],d[2],d[3])).join('')) });
+
+  const bird = wrap(
+    `<ellipse cx="31" cy="49" rx="12" ry="15" fill="${GREEN}" transform="rotate(-18 31 49)"/>` +
+    `<path d="M22 55 L10 70 L20 66 L24 72 L30 58 Z" fill="${GREEN}"/>` +
+    `<path d="M34 42 Q46 44 44 56 Q38 62 31 55 Z" fill="${RED}"/>` +
+    `<circle cx="28" cy="29" r="8" fill="${GREEN}"/>` +
+    `<path d="M20 24 Q26 15 32 22" fill="none" stroke="${RED}" stroke-width="2.2"/>` +
+    `<path d="M21 30 L12 32 L20 34 Z" fill="${RED}"/>` +
+    `<circle cx="26" cy="27" r="1.5" fill="#fff"/>` +
+    `<circle cx="26" cy="27" r=".7" fill="#111"/>`);
+  const stickLayouts = {
+    2: { c:[[30,26],[30,54]], h:19 }, 3: { c:[[30,22],[19,55],[41,55]], h:19 },
+    4: { c:[[19,27],[41,27],[19,55],[41,55]], h:19 }, 5: { c:[[18,22],[42,22],[30,40],[18,58],[42,58]], h:17 },
+    6: { c:[[19,19],[41,19],[19,40],[41,40],[19,61],[41,61]], h:16 },
+    7: { c:[[30,17],[18,37],[42,37],[18,54],[42,54],[18,70],[42,70]], h:13 },
+    8: { c:[[19,15],[41,15],[19,32],[41,32],[19,49],[41,49],[19,66],[41,66]], h:13 },
+    9: { c:[[16,19],[30,19],[44,19],[16,40],[30,40],[44,40],[16,61],[30,61],[44,61]], h:15 }
+  };
+  types.push({ key:'bamboo1', name:'一条', svg: bird });
+  for (let n = 2; n <= 9; n++) {
+    const L = stickLayouts[n];
+    const colorFn = i => (n === 5 && i === 2) || (n === 7 && i === 0) ? RED : GREEN;
+    types.push({ key:'bamboo'+n, name:cnNum[n]+'条', svg: wrap(sticks(L.c, L.h, colorFn)) });
+  }
+  for (let n = 1; n <= 9; n++) {
+    const inner = `<rect x="8" y="9" width="44" height="62" rx="3" fill="none" stroke="#e3d5b7" stroke-width="1"/>` +
+      text(30, 30, 27, cnNum[n], NAVY, '800') + text(30, 60, 27, '万', RED, '800');
+    types.push({ key:'char'+n, name:cnNum[n]+'万', svg: wrap(inner) });
+  }
+  ['东','南','西','北'].forEach((ch, i) => {
+    const inner = `<rect x="9" y="10" width="42" height="60" rx="3" fill="none" stroke="#d8c9a8" stroke-width="1"/>` +
+      text(30, 41, 36, ch, NAVY, '800');
+    types.push({ key:'wind'+i, name:ch+'风', svg: wrap(inner) });
+  });
+  types.push({ key:'dragon0', name:'红中', svg: wrap(text(30, 41, 38, '中', RED, '900')) });
+  types.push({ key:'dragon1', name:'发财', svg: wrap(text(30, 41, 36, '发', GREEN, '900')) });
+  types.push({ key:'dragon2', name:'白板', svg: wrap(
+    `<rect x="11" y="12" width="38" height="56" rx="3" fill="none" stroke="${BLUE}" stroke-width="3"/>` +
+    `<rect x="15" y="16" width="30" height="48" rx="2" fill="none" stroke="${BLUE}" stroke-width="1"/>`) });
+
+  return { types, byKey:new Map(types.map(t => [t.key, t])) };
+})();
+
+/* =========================================================
+ * 3. Web Audio 合成音效（无需音频文件）
+ * ========================================================= */
+const AudioFX = (() => {
+  let ctx = null, enabled = true;
+  function ensureCtx() {
+    if (!enabled) return null;
+    try {
+      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    } catch (e) { return null; }
+  }
+  function tone(freq, dur, type = 'sine', gainVal = .12, delay = 0, endFreq = null) {
+    const c = ensureCtx(); if (!c) return;
+    const t0 = c.currentTime + delay, osc = c.createOscillator(), g = c.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, t0);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t0 + dur);
+    g.gain.setValueAtTime(.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gainVal, t0 + .012);
+    g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+    osc.connect(g); g.connect(c.destination);
+    osc.start(t0); osc.stop(t0 + dur + .02);
+  }
+  return {
+    get enabled() { return enabled; },
+    toggle() { enabled = !enabled; return enabled; },
+    select() { tone(520, .06, 'triangle', .07); },
+    match(combo) {
+      const base = 620 + Math.min(combo, 10) * 40;
+      tone(base, .12, 'sine', .11); tone(base * 1.5, .18, 'sine', .10, .07);
+    },
+    fail() { tone(230, .15, 'sawtooth', .055, 0, 160); },
+    hint() { tone(780, .1, 'sine', .08); tone(980, .14, 'sine', .08, .09); },
+    shuffle() { tone(300, .18, 'triangle', .07, 0, 620); },
+    win() { [523,659,784,1046].forEach((f,i) => tone(f, .26, 'sine', .12, i*.11)); },
+    lose() { [440,370,294,220].forEach((f,i) => tone(f, .24, 'triangle', .10, i*.12)); }
+  };
+})();
+
+/* =========================================================
+ * 4. 寻路算法：半格顶点 occupancy 上的方向状态 BFS（≤2 次转弯）
+ * ========================================================= */
+const PathFinder = (() => {
+  function reconstruct(endNode) {
+    const cells = [];
+    for (let n = endNode; n; n = n.prev) cells.push({ r:n.r, c:n.c });
+    cells.reverse();
+    const points = [cells[0]];
+    for (let i = 1; i < cells.length - 1; i++) {
+      // 用相邻两步的方向比较，避免跨多格直线被误判为拐点
+      const a = cells[i - 1], b = cells[i], c = cells[i + 1];
+      if (b.r - a.r !== c.r - b.r || b.c - a.c !== c.c - b.c) points.push(b);
+    }
+    points.push(cells[cells.length - 1]);
+    return { cells, points };
+  }
+  // 顶点是否落在瓷砖的 3×3 顶点覆盖范围内（占半格坐标 [gr..gr+2]）
+  function inFootprint(t, r, c) {
+    return r >= t.gr && r <= t.gr + 2 && c >= t.gc && c <= t.gc + 2;
+  }
+  /**
+   * @param occ    二维布尔数组，occ[r-minR][c-minC]=true 表示该半格顶点被任意现存牌占据
+   * @param bounds {minR,minC,maxR,maxC} 半格顶点范围（已含外围虚拟通道）
+   * @param a,b    两张可点击的顶层牌 {gr,gc,...}，中心分别为 (gr+1,gc+1)
+   */
+  function findPath(occ, bounds, a, b) {
+    const sr = a.gr + 1, sc = a.gc + 1, tr = b.gr + 1, tc = b.gc + 1;
+    const H = bounds.maxR - bounds.minR + 1, W = bounds.maxC - bounds.minC + 1;
+    const passable = (r, c) => {
+      if (r < bounds.minR || r > bounds.maxR || c < bounds.minC || c > bounds.maxC) return false;
+      // 起点牌与终点牌自身的覆盖范围允许通行（这两张牌正在被消除）
+      if (inFootprint(a, r, c) || inFootprint(b, r, c)) return true;
+      return !occ[r - bounds.minR][c - bounds.minC];
+    };
+    const best = Array.from({length:H}, () => Array.from({length:W}, () => [99,99,99,99]));
+    const queue = [], qHead = { i:0 };
+
+    for (let d = 0; d < 4; d++) {
+      const nr = sr + DIRS[d][0], nc = sc + DIRS[d][1];
+      if (!passable(nr, nc)) continue;
+      const ir = nr - bounds.minR, ic = nc - bounds.minC;
+      if (best[ir][ic][d] <= 0) continue;
+      best[ir][ic][d] = 0;
+      const node = { r:nr, c:nc, d, turns:0, prev:{ r:sr, c:sc } };
+      if (nr === tr && nc === tc) return reconstruct(node);
+      queue.push(node);
+    }
+    while (qHead.i < queue.length) {
+      const cur = queue[qHead.i++];
+      for (let d = 0; d < 4; d++) {
+        const turns = cur.turns + (d === cur.d ? 0 : 1);
+        if (turns > 2) continue;
+        const nr = cur.r + DIRS[d][0], nc = cur.c + DIRS[d][1];
+        if (!passable(nr, nc)) continue;
+        const ir = nr - bounds.minR, ic = nc - bounds.minC;
+        if (best[ir][ic][d] <= turns) continue;
+        best[ir][ic][d] = turns;
+        const node = { r:nr, c:nc, d, turns, prev:cur };
+        if (nr === tr && nc === tc) return reconstruct(node);
+        queue.push(node);
+      }
+    }
+    return null;
+  }
+  return { findPath, inFootprint };
+})();
+
+/* =========================================================
+ * 5. 棋盘模型：叠层生成、覆盖判定、洗牌与可解性保证
+ * ========================================================= */
+const Board = (() => {
+  let tiles = [], bounds = null, occByLayer = null, occDirty = true, nextId = 1;
+  let currentLevel = CONFIG.levels[0];
+
+  function shuffleArray(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+  }
+  // 四角削去 trim×trim 的三角形，形成八边形轮廓
+  function trimCorner(r, c, rows, cols, trim) {
+    if (!trim) return false;
+    return (r < trim && c < trim) ||
+           (r < trim && c >= cols - trim) ||
+           (r >= rows - trim && c < trim) ||
+           (r >= rows - trim && c >= cols - trim);
+  }
+  /**
+   * 生成叠层棋盘：每层居中并相对底层做半格错位（奇数层 +1 半格），
+   * 再按对数成对投放牌型，保证偶数与起手有解。
+   */
+  function generate(levelId, typeCount) {
+    const level = CONFIG.levels.find(l => l.id === levelId) || CONFIG.levels[0];
+    currentLevel = level;
+    tiles = [];
+    const baseSpanR = level.layers[0].rows * 2, baseSpanC = level.layers[0].cols * 2;
+
+    level.layers.forEach((L, z) => {
+      const offR = Math.floor((baseSpanR - L.rows * 2) / 2) + (z % 2);
+      const offC = Math.floor((baseSpanC - L.cols * 2) / 2) + (z % 2);
+      for (let r = 0; r < L.rows; r++) {
+        for (let c = 0; c < L.cols; c++) {
+          if (trimCorner(r, c, L.rows, L.cols, L.trim)) continue;
+          tiles.push({ id:nextId++, type:'', gr:offR + 2*r, gc:offC + 2*c, layer:z });
+        }
+      }
+    });
+    if (tiles.length % 2 !== 0) throw new Error('关卡总牌数必须为偶数');
+
+    const pairCount = tiles.length / 2;
+    const all = TileArt.types, want = Math.min(typeCount, all.length), chosen = [];
+    for (let i = 0; i < want; i++) chosen.push(all[Math.floor(i * all.length / want)].key);
+    shuffleArray(chosen);
+    const pool = [];
+    for (let i = 0; i < pairCount; i++) {
+      const key = chosen[i % chosen.length];
+      pool.push(key, key); // 成对放入，保证每种牌型张数为偶数
+    }
+    shuffleArray(pool);
+    tiles.forEach((t, i) => { t.type = pool[i]; });
+
+    computeBounds();
+    ensureSolvable();
+    return tiles;
+  }
+
+  function computeBounds() {
+    let minR = Infinity, minC = Infinity, maxR = -Infinity, maxC = -Infinity;
+    for (const t of tiles) {
+      minR = Math.min(minR, t.gr); maxR = Math.max(maxR, t.gr + 2);
+      minC = Math.min(minC, t.gc); maxC = Math.max(maxC, t.gc + 2);
+    }
+    // 四周预留 1 整张牌（2 个半格）的外围虚拟通道
+    bounds = { minR:minR - 2, minC:minC - 2, maxR:maxR + 2, maxC:maxC + 2 };
+    occDirty = true;
+  }
+  /**
+   * 分层遮挡图：occByLayer[z] 表示「连线高度阈值 z」时被哪些牌阻挡。
+   * 规则：连线可越过比两端最高层更低的牌，但不能穿过同层或更高层的牌。
+   * 这样叠在 4 张下层牌中央的上层牌不会被自己脚下的牌困死。
+   */
+  function occupancy(minLayer = 0) {
+    if (!occDirty && occByLayer) return occByLayer[Math.min(minLayer, occByLayer.length - 1)];
+    const H = bounds.maxR - bounds.minR + 1, W = bounds.maxC - bounds.minC + 1;
+    const maxLayer = tiles.length ? Math.max(...tiles.map(t => t.layer)) : 0;
+    occByLayer = Array.from({length:maxLayer + 1}, () =>
+      Array.from({length:H}, () => Array(W).fill(false)));
+    for (const t of tiles) {
+      for (let z = 0; z <= t.layer; z++) {
+        for (let r = t.gr; r <= t.gr + 2; r++) {
+          for (let c = t.gc; c <= t.gc + 2; c++) {
+            occByLayer[z][r - bounds.minR][c - bounds.minC] = true;
+          }
+        }
+      }
+    }
+    occDirty = false;
+    return occByLayer[Math.min(minLayer, maxLayer)];
+  }
+  // 是否被更高层的任意牌覆盖（覆盖判定 = 3×3 顶点范围重叠）
+  function isCovered(t) {
+    for (const u of tiles) {
+      if (u.layer <= t.layer) continue;
+      if (Math.abs(u.gr - t.gr) < 2 && Math.abs(u.gc - t.gc) < 2) return true;
+    }
+    return false;
+  }
+  function freeTiles() { return tiles.filter(t => !isCovered(t)); }
+  function countTiles() { return tiles.length; }
+  function getById(id) { return tiles.find(t => t.id === id) || null; }
+  function remove(tile) {
+    const idx = tiles.indexOf(tile);
+    if (idx >= 0) tiles.splice(idx, 1);
+    occDirty = true;
+  }
+  // 洗牌只重排牌型，保持位置、覆盖关系与每种牌型偶数不变
+  function shuffleTypes() {
+    const types = tiles.map(t => t.type);
+    shuffleArray(types);
+    tiles.forEach((t, i) => { t.type = types[i]; });
+  }
+  // 枚举顶层可点击的同类牌对，返回第一对可连通组合
+  function findAnyPair() {
+    const free = freeTiles(), groups = new Map();
+    for (const t of free) {
+      if (!groups.has(t.type)) groups.set(t.type, []);
+      groups.get(t.type).push(t);
+    }
+    for (const list of groups.values()) {
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+          const occ = occupancy(Math.max(list[i].layer, list[j].layer));
+          if (PathFinder.findPath(occ, bounds, list[i], list[j]))
+            return { a:list[i], b:list[j] };
+        }
+      }
+    }
+    return null;
+  }
+  function pathBetween(a, b) {
+    return PathFinder.findPath(occupancy(Math.max(a.layer, b.layer)), bounds, a, b);
+  }
+
+  /**
+   * 保证洗牌/生成后至少有一对顶层可连通牌：
+   * 先多次随机重排，再兜底把一张同类牌换到某对几何可连的顶层牌位置（多重集不变）。
+   */
+  function ensureSolvable() {
+    if (findAnyPair()) return true;
+    for (let k = 0; k < 100; k++) {
+      shuffleTypes();
+      if (findAnyPair()) return true;
+    }
+    const free = freeTiles();
+    for (let i = 0; i < free.length; i++) {
+      for (let j = i + 1; j < free.length; j++) {
+        const p = free[i], q = free[j];
+        const occ = occupancy(Math.max(p.layer, q.layer));
+        if (!PathFinder.findPath(occ, bounds, p, q)) continue;
+        if (p.type === q.type) return true;
+        // 找一张与 p 同型且不是 q 的牌，与 q 交换牌型（不改变偶数约束）
+        const s = tiles.find(t => t.type === p.type && t.id !== q.id);
+        if (!s) continue;
+        const tmp = q.type; q.type = s.type; s.type = tmp;
+        return !!findAnyPair();
+      }
+    }
+    return false;
+  }
+
+  return {
+    generate, remove, shuffleTypes, ensureSolvable, findAnyPair, pathBetween,
+    isCovered, freeTiles, countTiles, getById, occupancy,
+    get bounds() { return bounds; }, get tiles() { return tiles; },
+    get level() { return currentLevel; }
+  };
+})();
+
+/* =========================================================
+ * 6. 渲染层：响应式半格定位、叠层灰显、折线连线动画
+ * ========================================================= */
+const Renderer = (() => {
+  const wrap = document.getElementById('boardWrap');
+  const tilesLayer = document.getElementById('tilesLayer');
+  const lineLayer = document.getElementById('lineLayer');
+  let metrics = { unitX:20, unitY:26, tileW:40, tileH:52, totalW:0, totalH:0 };
+  const tileEls = new Map();
+
+  function layout() {
+    const b = Board.bounds;
+    if (!b) return;
+    const spanC = b.maxC - b.minC + 1; // 半格顶点列数
+    const spanR = b.maxR - b.minR + 1;
+    const availW = Math.min(document.documentElement.clientWidth - 22, 980);
+    const topH = document.getElementById('topPanel').getBoundingClientRect().height;
+    const availH = Math.max(220, window.innerHeight - topH - 150);
+
+    let unitX = Math.min(availW / spanC, (availH / spanR) / 1.32);
+    unitX = Math.max(9, Math.min(32, unitX));
+    const unitY = unitX * 1.32;
+    const tileW = unitX * 2, tileH = unitY * 2;
+    const totalW = spanC * unitX, totalH = spanR * unitY;
+    metrics = { unitX, unitY, tileW, tileH, totalW, totalH };
+
+    wrap.style.width = totalW.toFixed(1) + 'px';
+    wrap.style.height = totalH.toFixed(1) + 'px';
+    wrap.style.setProperty('--tile-w', tileW.toFixed(1) + 'px');
+    wrap.style.setProperty('--tile-h', tileH.toFixed(1) + 'px');
+    lineLayer.setAttribute('viewBox', `0 0 ${totalW.toFixed(1)} ${totalH.toFixed(1)}`);
+
+    for (const t of Board.tiles) {
+      const el = tileEls.get(t.id);
+      if (el) positionTile(el, t);
+    }
+  }
+  function positionTile(el, t) {
+    const b = Board.bounds, { unitX, unitY } = metrics;
+    el.style.left = ((t.gc - b.minC) * unitX).toFixed(1) + 'px';
+    el.style.top  = ((t.gr - b.minR) * unitY).toFixed(1) + 'px';
+    el.style.zIndex = String(10 + t.layer * 50);
+  }
+  // 半格顶点坐标 → 像素中心
+  function vertexPixel(r, c) {
+    const b = Board.bounds, { unitX, unitY } = metrics;
+    return { x:(c - b.minC) * unitX, y:(r - b.minR) * unitY };
+  }
+  function renderAll() {
+    layout();
+    tilesLayer.innerHTML = '';
+    tileEls.clear();
+    const frag = document.createDocumentFragment();
+    for (const t of Board.tiles) {
+      const art = TileArt.byKey.get(t.type);
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'tile';
+      el.dataset.id = String(t.id);
+      el.setAttribute('aria-label', art ? art.name : '麻将牌');
+      el.innerHTML = art ? art.svg : '';
+      positionTile(el, t);
+      el.classList.toggle('covered', Board.isCovered(t));
+      frag.appendChild(el);
+      tileEls.set(t.id, el);
+    }
+    tilesLayer.appendChild(frag);
+    clearLine();
+  }
+  // 消除后重新计算哪些牌露出 / 被压住
+  function updateCoveredState() {
+    for (const t of Board.tiles) {
+      const el = tileEls.get(t.id);
+      if (el) el.classList.toggle('covered', Board.isCovered(t));
+    }
+  }
+  function getTileEl(t) { return t ? tileEls.get(t.id) : null; }
+  function removeTileEl(t) {
+    const el = tileEls.get(t.id);
+    if (el) el.remove();
+    tileEls.delete(t.id);
+  }
+  function clearSelectionStyle() { tileEls.forEach(el => el.classList.remove('selected')); }
+  function setSelected(t) {
+    clearSelectionStyle();
+    const el = getTileEl(t);
+    if (el) el.classList.add('selected');
+  }
+  function shakeTile(t) {
+    const el = getTileEl(t);
+    if (!el) return;
+    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+    setTimeout(() => el.classList.remove('shake'), 320);
+  }
+  function setHint(a, b, on) { [a, b].forEach(t => getTileEl(t)?.classList.toggle('hint', on)); }
+
+  function drawPath(path, token) {
+    clearLine();
+    const pts = path.points.map(p => vertexPixel(p.r, p.c));
+    const pointStr = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+    const w = Math.max(3, Math.round(metrics.tileW * 0.1));
+    const NS = 'http://www.w3.org/2000/svg';
+    const halo = document.createElementNS(NS, 'polyline');
+    halo.setAttribute('points', pointStr); halo.setAttribute('fill', 'none');
+    halo.setAttribute('stroke', 'rgba(0,0,0,.55)'); halo.setAttribute('stroke-width', String(w + 4));
+    halo.setAttribute('stroke-linejoin', 'round'); halo.setAttribute('stroke-linecap', 'round');
+    const line = document.createElementNS(NS, 'polyline');
+    line.setAttribute('points', pointStr); line.setAttribute('fill', 'none');
+    line.setAttribute('stroke', '#ffd76a'); line.setAttribute('stroke-width', String(w));
+    line.setAttribute('stroke-linejoin', 'round'); line.setAttribute('stroke-linecap', 'round');
+    line.style.filter = 'drop-shadow(0 0 5px rgba(255,210,90,.9))';
+    let len = 0;
+    for (let i = 1; i < pts.length; i++)
+      len += Math.hypot(pts[i].x - pts[i-1].x, pts[i].y - pts[i-1].y);
+    [halo, line].forEach(el => {
+      el.style.strokeDasharray = String(len); el.style.strokeDashoffset = String(len);
+      el.style.transition = `stroke-dashoffset ${CONFIG.lineDurationMs}ms ease-out, opacity 180ms ease`;
+    });
+    lineLayer.appendChild(halo); lineLayer.appendChild(line);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const dot = document.createElementNS(NS, 'circle');
+      dot.setAttribute('cx', pts[i].x); dot.setAttribute('cy', pts[i].y);
+      dot.setAttribute('r', String(Math.max(3, w * .7)));
+      dot.setAttribute('fill', '#fff6d2'); dot.setAttribute('stroke', '#e0a83c');
+      dot.setAttribute('stroke-width', '1.5'); dot.style.opacity = '0';
+      dot.style.transition = 'opacity 120ms ease 140ms';
+      lineLayer.appendChild(dot);
+      requestAnimationFrame(() => { dot.style.opacity = '1'; });
+    }
+    requestAnimationFrame(() => {
+      if (Game.token === token) { halo.style.strokeDashoffset = '0'; line.style.strokeDashoffset = '0'; }
+    });
+    setTimeout(() => {
+      if (Game.token !== token) return;
+      halo.style.opacity = '0'; line.style.opacity = '0';
+      lineLayer.querySelectorAll('circle').forEach(c => { c.style.opacity = '0'; });
+    }, CONFIG.clearDelayMs - 100);
+    setTimeout(() => { if (Game.token === token) clearLine(); }, CONFIG.clearDelayMs + 60);
+  }
+  function clearLine() { lineLayer.innerHTML = ''; }
+  return { layout, renderAll, updateCoveredState, getTileEl, removeTileEl,
+           clearSelectionStyle, setSelected, shakeTile, setHint, drawPath, clearLine };
+})();
+
+/* =========================================================
+ * 7. 游戏主控：状态机、计时、计分、连击、提示与交互
+ * ========================================================= */
+const Game = (() => {
+  const $ = id => document.getElementById(id);
+  const els = {
+    remain:$('hudRemain'), time:$('hudTime'), timeLabel:$('hudTimeLabel'),
+    score:$('hudScore'), combo:$('hudCombo'), level:$('hudLevel'), diff:$('hudDiff'), hints:$('hudHints'),
+    btnRestart:$('btnRestart'), btnShuffle:$('btnShuffle'),
+    btnHint:$('btnHint'), btnPause:$('btnPause'), btnHome:$('btnHome'), btnSound:$('btnSound'),
+    pauseOverlay:$('pauseOverlay'), btnResume:$('btnResume'), btnPauseHome:$('btnPauseHome'),
+    resultOverlay:$('resultOverlay'), resultTitle:$('resultTitle'), resultDesc:$('resultDesc'),
+    rsTime:$('rsTime'), rsScore:$('rsScore'), rsCombo:$('rsCombo'), rsHints:$('rsHints'),
+    btnAgain:$('btnAgain'), btnResultHome:$('btnResultHome'), btnCloseResult:$('btnCloseResult'),
+    homeOverlay:$('homeOverlay'), homeLevels:$('homeLevels'), homeDiffs:$('homeDiffs'),
+    homeTimed:$('homeTimed'), btnHomeStart:$('btnHomeStart'),
+    confirmOverlay:$('confirmOverlay'), btnConfirmStay:$('btnConfirmStay'),
+    btnConfirmHome:$('btnConfirmHome'), toast:$('toast')
+  };
+
+  // 主页选择状态：返回主页后仍保留上次选的关卡/难度，便于改一项再开局
+  let homeLevel = CONFIG.defaultLevel, homeDiff = 'normal', homeTimed = false;
+  let state = 'home', busy = false, token = 0, selected = null, hintedPair = null;
+  let hintTimer = null, toastTimer = null, tickTimer = null;
+  let elapsedMs = 0, lastTick = 0;
+  let score = 0, combo = 0, maxCombo = 0, lastMatchAt = 0;
+  let hintsLeft = 0, timed = false, timeLimitSec = 0;
+
+  function diffCfg() { return CONFIG.difficulties[homeDiff]; }
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    return pad2(Math.floor(sec / 60)) + ':' + pad2(sec % 60);
+  }
+  function toast(msg) {
+    els.toast.textContent = msg; els.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.remove('show'), 1900);
+  }
+  function startTimer() {
+    stopTimer(); lastTick = Date.now();
+    tickTimer = setInterval(() => {
+      const now = Date.now(), delta = Math.max(0, now - lastTick);
+      lastTick = now;
+      if (state === 'playing') {
+        elapsedMs += delta;
+        updateHud();
+        if (timed && elapsedMs >= timeLimitSec * 1000) finish(false);
+      }
+    }, 180);
+  }
+  function stopTimer() { if (tickTimer) { clearInterval(tickTimer); tickTimer = null; } }
+
+  function updateHud() {
+    const d = diffCfg();
+    els.remain.textContent = String(Board.countTiles());
+    els.score.textContent = String(score);
+    els.combo.textContent = String(combo);
+    els.level.textContent = Board.level.name;
+    els.diff.textContent = d.name;
+    els.hints.textContent = String(hintsLeft);
+    const remSec = timed ? Math.max(0, timeLimitSec - elapsedMs / 1000) : elapsedMs / 1000;
+    els.timeLabel.textContent = timed ? '剩余时间' : '用时';
+    els.time.textContent = fmtTime(remSec);
+    els.time.classList.toggle('warn', timed && remSec <= 30 && state === 'playing');
+    els.btnHint.disabled = state !== 'playing' || busy || hintsLeft <= 0;
+    els.btnShuffle.disabled = state !== 'playing' || busy || Board.countTiles() < 2;
+    els.btnPause.disabled = state !== 'playing' && state !== 'paused';
+    els.btnPause.textContent = state === 'paused' ? '继续' : '暂停';
+    els.btnRestart.disabled = state === 'home' || busy;
+    els.btnHome.disabled = state === 'home';
+  }
+  function clearHint() {
+    if (hintedPair) Renderer.setHint(hintedPair.a, hintedPair.b, false);
+    hintedPair = null; clearTimeout(hintTimer);
+  }
+  function syncTimedDefault() {
+    homeTimed = diffCfg().timedByDefault;
+    els.homeTimed.checked = homeTimed;
+  }
+  function renderHomeSelection() {
+    els.homeLevels.querySelectorAll('.level-card').forEach(el =>
+      el.classList.toggle('active', el.dataset.level === homeLevel));
+    els.homeDiffs.querySelectorAll('.diff-card').forEach(el =>
+      el.classList.toggle('active', el.dataset.diff === homeDiff));
+    els.homeTimed.checked = homeTimed;
+  }
+  function newGame(autoStart) {
+    token++; busy = false; selected = null;
+    clearHint(); stopTimer(); clearTimeout(toastTimer);
+    els.toast.classList.remove('show');
+    els.pauseOverlay.classList.remove('show');
+    els.resultOverlay.classList.remove('show');
+    els.confirmOverlay.classList.remove('show');
+    els.homeOverlay.classList.remove('show');
+    const d = diffCfg();
+    timed = homeTimed;
+    score = 0; combo = 0; maxCombo = 0; lastMatchAt = 0;
+    elapsedMs = 0; hintsLeft = d.hints;
+    Board.generate(homeLevel, d.types);
+    // 先生成棋盘再取 timeLimit，避免切关时沿用上一关的限时基准
+    timeLimitSec = Math.round(Board.level.timeLimit * d.timeFactor);
+    Renderer.renderAll();
+    state = autoStart ? 'playing' : 'ready';
+    if (autoStart) startTimer();
+    updateHud();
+    if (!autoStart) toast(`${Board.level.name} · ${Board.countTiles()} 张，点击「开始游戏」`);
+  }
+  // 回到主页：作废旧局动画回调、停表、清选中与连线，重新开放选关
+  function enterHome() {
+    token++; busy = false; selected = null;
+    clearHint(); stopTimer(); clearTimeout(toastTimer);
+    els.toast.classList.remove('show');
+    Renderer.clearSelectionStyle(); Renderer.clearLine();
+    els.pauseOverlay.classList.remove('show');
+    els.resultOverlay.classList.remove('show');
+    els.confirmOverlay.classList.remove('show');
+    state = 'home';
+    renderHomeSelection();
+    els.homeOverlay.classList.add('show');
+    updateHud();
+  }
+  // 中途返回主页需确认，防止误触丢失进度；已结束或未开局则直接回
+  function askHome() {
+    if (state === 'home') return;
+    if (state === 'ready' || state === 'won' || state === 'lost') { enterHome(); return; }
+    const wasPaused = state === 'paused';
+    els.pauseOverlay.classList.remove('show');
+    els.confirmOverlay.classList.add('show');
+    els.confirmOverlay.dataset.wasPaused = wasPaused ? '1' : '0';
+  }
+  function cancelHome() {
+    els.confirmOverlay.classList.remove('show');
+    if (els.confirmOverlay.dataset.wasPaused === '1' && state === 'paused')
+      els.pauseOverlay.classList.add('show');
+  }
+  function startGame() {
+    if (state === 'home') { newGame(true); return; }
+    if (state === 'playing') return;
+    if (state === 'ready') { state = 'playing'; startTimer(); updateHud(); toast('开始！先消顶层亮牌'); }
+    else newGame(true);
+  }
+  function togglePause() {
+    if (state === 'playing') {
+      state = 'paused'; els.pauseOverlay.classList.add('show'); clearHint();
+    } else if (state === 'paused') {
+      state = 'playing'; lastTick = Date.now(); els.pauseOverlay.classList.remove('show');
+    }
+    updateHud();
+  }
+  function finish(win) {
+    if (state === 'won' || state === 'lost') return;
+    state = win ? 'won' : 'lost'; busy = false; clearHint(); stopTimer();
+    Renderer.clearSelectionStyle(); selected = null;
+    els.resultTitle.textContent = win ? '胜利！' : '时间到';
+    els.resultTitle.style.color = win ? '#8f2d20' : '#1c5c43';
+    els.resultDesc.textContent = win ? '全部麻将牌已清空，漂亮！' : `还剩 ${Board.countTiles()} 张牌未能消除`;
+    els.rsTime.textContent = fmtTime(elapsedMs / 1000);
+    els.rsScore.textContent = String(score);
+    els.rsCombo.textContent = String(maxCombo);
+    els.rsHints.textContent = String(hintsLeft);
+    els.resultOverlay.classList.add('show');
+    win ? AudioFX.win() : AudioFX.lose();
+    updateHud();
+  }
+  function onTileClick(e) {
+    const el = e.target.closest('.tile');
+    if (!el || state !== 'playing' || busy) return;
+    const tile = Board.getById(Number(el.dataset.id));
+    if (!tile) return;
+    if (Board.isCovered(tile)) {
+      AudioFX.fail(); toast('这张牌被上层压住，先消除覆盖它的牌'); return;
+    }
+    clearHint();
+    if (!selected) { selected = tile; Renderer.setSelected(tile); AudioFX.select(); return; }
+    if (selected.id === tile.id) {
+      selected = null; Renderer.clearSelectionStyle(); AudioFX.select(); return;
+    }
+    const first = selected;
+    if (first.type !== tile.type) {
+      Renderer.shakeTile(tile); AudioFX.fail(); toast('图案不同，已改选新牌');
+      selected = tile; Renderer.setSelected(tile); return;
+    }
+    const path = Board.pathBetween(first, tile);
+    if (!path) {
+      Renderer.shakeTile(tile); AudioFX.fail();
+      toast('无法连通：最多 2 次转弯且不能穿牌');
+      selected = null; Renderer.clearSelectionStyle(); return;
+    }
+    eliminate(first, tile, path);
+  }
+  function eliminate(a, b, path) {
+    const myToken = token;
+    busy = true; selected = null;
+    Renderer.clearSelectionStyle(); Renderer.clearLine();
+    const now = Date.now();
+    combo = (lastMatchAt > 0 && now - lastMatchAt <= CONFIG.comboWindowMs) ? combo + 1 : 1;
+    lastMatchAt = now;
+    maxCombo = Math.max(maxCombo, combo);
+    score += CONFIG.baseScore + (combo - 1) * CONFIG.comboStep;
+    AudioFX.match(combo); updateHud();
+    Renderer.drawPath(path, myToken);
+    setTimeout(() => {
+      if (token !== myToken) return;
+      Renderer.getTileEl(a)?.classList.add('matched');
+      Renderer.getTileEl(b)?.classList.add('matched');
+    }, CONFIG.popDelayMs);
+    setTimeout(() => {
+      if (token !== myToken) return;
+      Board.remove(a); Board.remove(b);
+      Renderer.removeTileEl(a); Renderer.removeTileEl(b);
+      Renderer.updateCoveredState(); // 上层移除后露出下层牌
+      busy = false;
+      if (Board.countTiles() === 0) { finish(true); return; }
+      if (!Board.findAnyPair()) doShuffle(true);
+      updateHud();
+    }, CONFIG.clearDelayMs);
+  }
+  function doShuffle(auto) {
+    if (busy || state !== 'playing' || Board.countTiles() < 2) return;
+    clearHint(); selected = null; Renderer.clearSelectionStyle();
+    Board.shuffleTypes();
+    const ok = Board.ensureSolvable();
+    if (!auto) {
+      score = Math.max(0, score - CONFIG.shuffleCost); combo = 0;
+      AudioFX.shuffle(); toast('已洗牌（-30 分）');
+    } else {
+      AudioFX.shuffle(); toast('当前顶层无解，已自动洗牌');
+    }
+    if (!ok) toast('洗牌异常，请点击「重新开始」');
+    Renderer.renderAll(); updateHud();
+  }
+  function doHint() {
+    if (busy || state !== 'playing') return;
+    if (hintsLeft <= 0) { toast('提示次数已用完'); AudioFX.fail(); return; }
+    clearHint();
+    const pair = Board.findAnyPair();
+    if (!pair) { toast('没有可消除的组合，正在自动洗牌'); doShuffle(true); return; }
+    hintsLeft--; score = Math.max(0, score - CONFIG.hintCost); combo = 0;
+    hintedPair = pair;
+    Renderer.setHint(pair.a, pair.b, true);
+    AudioFX.hint();
+    toast(`已高亮一对顶层可消除牌（-50 分，剩 ${hintsLeft} 次）`);
+    hintTimer = setTimeout(() => { if (hintedPair === pair) clearHint(); }, CONFIG.hintDurationMs);
+    updateHud();
+  }
+  function bindEvents() {
+    document.getElementById('tilesLayer').addEventListener('click', onTileClick);
+    els.btnRestart.addEventListener('click', () => { if (state !== 'home') newGame(true); });
+    els.btnAgain.addEventListener('click', () => newGame(true));
+    els.btnCloseResult.addEventListener('click', () => els.resultOverlay.classList.remove('show'));
+    els.btnShuffle.addEventListener('click', () => doShuffle(false));
+    els.btnHint.addEventListener('click', doHint);
+    els.btnPause.addEventListener('click', togglePause);
+    els.btnResume.addEventListener('click', togglePause);
+    els.btnHome.addEventListener('click', askHome);
+    els.btnPauseHome.addEventListener('click', askHome);
+    els.btnResultHome.addEventListener('click', enterHome);
+    els.btnConfirmStay.addEventListener('click', cancelHome);
+    els.btnConfirmHome.addEventListener('click', enterHome);
+    els.btnHomeStart.addEventListener('click', () => newGame(true));
+    els.homeTimed.addEventListener('change', () => { homeTimed = els.homeTimed.checked; });
+    els.homeLevels.addEventListener('click', e => {
+      const card = e.target.closest('.level-card');
+      if (!card) return;
+      homeLevel = card.dataset.level; renderHomeSelection(); AudioFX.select();
+    });
+    els.homeDiffs.addEventListener('click', e => {
+      const card = e.target.closest('.diff-card');
+      if (!card) return;
+      homeDiff = card.dataset.diff; syncTimedDefault(); renderHomeSelection(); AudioFX.select();
+    });
+    els.btnSound.addEventListener('click', () => {
+      const on = AudioFX.toggle();
+      els.btnSound.textContent = '音效：' + (on ? '开' : '关');
+      if (on) AudioFX.select();
+    });
+    let resizeRaf = null;
+    window.addEventListener('resize', () => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => Renderer.layout());
+    });
+    window.addEventListener('keydown', e => {
+      if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+      const k = e.key.toLowerCase();
+      if (k === 'escape' && els.confirmOverlay.classList.contains('show')) cancelHome();
+      else if (k === 'h') doHint();
+      else if (k === 's') doShuffle(false);
+      else if (k === 'p') togglePause();
+      else if (k === 'escape' && selected) { selected = null; Renderer.clearSelectionStyle(); }
+    });
+  }
+  function init() {
+    // 根据配置动态生成关卡卡片（牌数 = 各层格数减去四角削去部分）
+    els.homeLevels.innerHTML = CONFIG.levels.map(l => {
+      const count = l.layers.reduce((s, L) => s + L.rows * L.cols - 4 * L.trim * L.trim, 0);
+      return `<button class="level-card" type="button" data-level="${l.id}">
+        <div class="lv-name">${l.name}</div>
+        <div class="lv-meta">${count} 张 · ${l.layers.length} 层</div>
+      </button>`;
+    }).join('');
+    els.homeDiffs.innerHTML = Object.entries(CONFIG.difficulties).map(([k, d]) =>
+      `<button class="diff-card" type="button" data-diff="${k}">
+        <div class="df-name">${d.name}</div>
+        <div class="df-meta">${d.types} 种牌 · ${d.hints} 次提示</div>
+      </button>`).join('');
+    syncTimedDefault();
+    bindEvents();
+    enterHome();
+  }
+  return { init, newGame, enterHome, askHome, finish, get token() { return token; },
+           get state() { return state; }, get busy() { return busy; },
+           get homeSelection() { return { level:homeLevel, diff:homeDiff, timed:homeTimed }; } };
+})();
+
+Game.init();
+
+// 桌面端适配：屏蔽牌桌右键菜单与拖拽，避免误触打断游戏
+document.getElementById('stage').addEventListener('contextmenu', e => e.preventDefault());
+document.getElementById('stage').addEventListener('dragstart', e => e.preventDefault());
+
+
+/* =========================================================
+ * 8. 自检辅助接口（控制台可调用）
+ * ========================================================= */
+window.__MJ_TEST__ = {
+  CONFIG, TileArt, Board, PathFinder, Renderer, Game,
+  // 用牌位列表 [{gr,gc,layer}] 构造 occupancy，验证两中心点是否可连
+  testStackedPath(positions, a, b) {
+    const minR = Math.min(...positions.map(p=>p.gr)) - 2, minC = Math.min(...positions.map(p=>p.gc)) - 2;
+    const maxR = Math.max(...positions.map(p=>p.gr+2)) + 2, maxC = Math.max(...positions.map(p=>p.gc+2)) + 2;
+    const bounds = { minR, minC, maxR, maxC };
+    const threshold = Math.max(a.layer || 0, b.layer || 0);
+    const occ = Array.from({length:maxR-minR+1}, () => Array(maxC-minC+1).fill(false));
+    for (const p of positions) {
+      if (p.layer < threshold) continue; // 更低层的牌不阻挡高层连线
+      for (let r=p.gr; r<=p.gr+2; r++)
+        for (let c=p.gc; c<=p.gc+2; c++) occ[r-minR][c-minC] = true;
+    }
+    const path = PathFinder.findPath(occ, bounds, a, b);
+    return path ? path.points.map(p => [p.r, p.c]) : null;
+  }
+};
+})();
+</script>
+</body>
+</html>
